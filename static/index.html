@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neuron Lab</title>
+<style>
+  :root {
+    --bg: #0e0e10; --panel: #161619; --panel2: #1e1e23; --line: #2a2a31;
+    --text: #dcdce1; --dim: #8b8b96; --faint: #5a5a64;
+    --pos: #e8b54a; --neg: #e2678a; --zero: #70707b; --accent: #8fb5ff;
+    --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: grid; grid-template-columns: 390px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+  }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  button {
+    background: var(--panel2); border: 1px solid var(--line); border-radius: 6px;
+    padding: 4px 10px; cursor: pointer;
+  }
+  button:hover { border-color: var(--faint); }
+  button:disabled { opacity: .5; cursor: default; }
+  input, textarea, select {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-width: 0;
+  }
+  input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+  textarea { resize: vertical; width: 100%; }
+  input[type=number] { appearance: textfield; -moz-appearance: textfield; }
+  input[type=number]::-webkit-inner-spin-button { display: none; }
+  .dim { color: var(--dim); }
+  .small { font-size: 12px; }
+  .mono { font-family: var(--mono); }
+
+  header {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px; border-bottom: 1px solid var(--line);
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 650; letter-spacing: .02em; }
+  header h1 span { color: var(--pos); }
+  #status { margin-left: auto; font-size: 12px; color: var(--dim); }
+  #status.err { color: var(--neg); }
+
+  aside { overflow-y: auto; border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--dim);
+    margin: 0 0 8px; font-weight: 650; display: flex; align-items: center; gap: 8px;
+  }
+  .card h2 .grow { flex: 1; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .row + .row, .row + textarea, textarea + .row, label + .row { margin-top: 6px; }
+  .empty { color: var(--faint); font-size: 12px; padding: 4px 0; }
+
+  /* neuron list */
+  .nrow { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; border: 1px solid transparent; }
+  .nrow.sel { border-color: var(--line); background: var(--panel2); }
+  .nrow.off .nname, .nrow.off .stepper { opacity: .4; }
+  .nname { background: none; border: none; padding: 2px 4px; font-family: var(--mono); font-size: 13px; flex: 1; text-align: left; }
+  .nname:hover { color: var(--accent); }
+  .x { background: none; border: none; color: var(--faint); padding: 2px 6px; }
+  .x:hover { color: var(--neg); }
+  .stepper { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .stepper button { border: none; border-radius: 0; padding: 3px 9px; background: var(--panel2); }
+  .stepper input { border: none; border-radius: 0; width: 52px; text-align: center; font-family: var(--mono); background: var(--bg); padding: 3px 0; }
+  .stepper input.pos { color: var(--pos); }
+  .stepper input.neg { color: var(--neg); }
+
+  /* segmented toggles */
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: none; border-radius: 0; background: var(--panel); color: var(--dim); padding: 4px 10px; }
+  .seg button.on { background: var(--panel2); color: var(--text); }
+  .seg button.on[data-col=pos] { color: var(--pos); }
+  .seg button.on[data-col=neg] { color: var(--neg); }
+
+  /* finder */
+  .results { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; max-height: 340px; overflow-y: auto; }
+  .res { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 4px; border-radius: 6px; }
+  .res:hover { background: var(--panel2); }
+  .res .nname { flex: none; }
+  .res .score { font-family: var(--mono); font-size: 12px; }
+  .res .prev { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .res button.add { padding: 1px 8px; font-size: 12px; }
+  .pos-t { color: var(--pos); }
+  .neg-t { color: var(--neg); }
+  label.chk { display: inline-flex; gap: 6px; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+  .grid2 input { width: 100%; }
+
+  /* main */
+  main { display: flex; flex-direction: column; min-height: 0; }
+  #inspector { border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-direction: column; gap: 4px; }
+  #inspector .ihead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  #iname { font-family: var(--mono); font-weight: 600; }
+  #inspector .seg { margin-left: auto; }
+  .tokrow { display: flex; gap: 10px; align-items: baseline; font-size: 13px; }
+  .tokrow .sign { font-family: var(--mono); width: 10px; flex: none; }
+  .tokrow.pos .sign, .tokrow.pos .toks { color: var(--pos); }
+  .tokrow.neg .sign, .tokrow.neg .toks { color: var(--neg); }
+  .toks { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+
+  #echo { display: flex; justify-content: flex-end; padding: 12px 16px 0; }
+  #echo .bubble { background: var(--panel2); border-radius: 12px; padding: 8px 12px; max-width: 70%; white-space: pre-wrap; }
+  #echo .bubble .dim { display: block; font-size: 12px; margin-top: 2px; }
+  #cols { flex: 1; min-height: 0; display: grid; gap: 14px; padding: 12px 16px; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
+  .col { display: flex; flex-direction: column; min-height: 0; border-left: 3px solid var(--zero); padding-left: 12px; }
+  .col.pos { border-color: var(--pos); }
+  .col.neg { border-color: var(--neg); }
+  .col.zero .cbody { color: #a9a9b2; }
+  .chead { font-family: var(--mono); font-size: 12px; color: var(--dim); margin-bottom: 6px; }
+  .col.pos .chead { color: var(--pos); }
+  .col.neg .chead { color: var(--neg); }
+  .cbody { flex: 1; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 6px; }
+  .cbody.running::after { content: "▍"; color: var(--faint); animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .placeholder { margin: auto; color: var(--faint); text-align: center; max-width: 420px; }
+
+  #bar { border-top: 1px solid var(--line); padding: 10px 16px 14px; display: flex; flex-direction: column; gap: 8px; }
+  #bar .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #bar .controls .push { margin-left: auto; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chips button { font-size: 12px; padding: 2px 10px; border-radius: 999px; color: var(--dim); }
+  .prow { display: flex; gap: 8px; }
+  #prompt { flex: 1; resize: none; min-height: 40px; max-height: 160px; padding: 9px 12px; }
+  #run { min-width: 80px; font-weight: 600; }
+  #run.stop { color: var(--neg); }
+
+  @media (max-width: 900px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto auto auto; height: auto; }
+    main { order: 1; min-height: 80vh; }
+    aside { order: 2; border-right: none; border-top: 1px solid var(--line); }
+    #cols { grid-auto-flow: row; }
+    .col .cbody { max-height: 50vh; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>neuron<span>lab</span></h1>
+  <span class="dim small mono" id="model">loading…</span>
+  <span id="status">connecting…</span>
+</header>
+
+<aside>
+  <section class="card">
+    <h2><span class="grow">Neurons</span><span class="small" style="text-transform:none;letter-spacing:0">dose</span></h2>
+    <div id="nlist"></div>
+    <div class="row" style="margin-top:8px">
+      <input id="addL" type="number" placeholder="layer" style="width:70px">
+      <input id="addN" type="number" placeholder="neuron" style="width:90px">
+      <button id="addBtn">add</button>
+      <button id="randBtn" title="Add a random neuron from the finder's layer range">🎲 random</button>
+      <button id="clearN" class="push" style="margin-left:auto" title="Remove all neurons">clear</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Presets</h2>
+    <div class="row">
+      <select id="presetSel" style="flex:1"></select>
+      <button id="presetLoad" title="Replace the neuron list with this preset">load</button>
+      <button id="presetMerge" title="Add this preset's neurons to the list">+ add</button>
+      <button id="presetDel" class="x" title="Delete preset">×</button>
+    </div>
+    <div class="small dim" id="presetNote" style="margin-top:4px"></div>
+    <div class="row">
+      <input id="presetName" placeholder="save current as…" style="flex:1">
+      <button id="presetSave">save</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="grow">Find neurons</span>
+      <span class="seg" id="findTabs"><button data-tab="words" class="on">by words</button><button data-tab="examples">by examples</button></span>
+    </h2>
+    <div id="tabWords">
+      <input id="fwords" placeholder="angry, furious, rage, hate" style="width:100%">
+      <div class="small dim" style="margin-top:4px">Neurons whose output pushes these words up (or down). Several related words work better than one.</div>
+    </div>
+    <div id="tabExamples" hidden>
+      <textarea id="fpos" rows="3" placeholder="More like this (one example per line)"></textarea>
+      <textarea id="fneg" rows="3" placeholder="Less like this (one example per line)" style="margin-top:6px"></textarea>
+      <div class="small dim">Neurons that fire more on the first set than the second. Use several examples of each.</div>
+    </div>
+    <div class="row">
+      <span class="small dim">layers</span>
+      <input id="flo" type="number" style="width:56px">
+      <span class="dim">–</span>
+      <input id="fhi" type="number" style="width:56px">
+      <button id="findBtn" style="margin-left:auto">find</button>
+    </div>
+    <div class="small dim" id="fmatched" style="margin-top:6px"></div>
+    <div class="results" id="fresults"></div>
+  </section>
+
+  <section class="card">
+    <h2>Settings</h2>
+    <div class="grid2 small">
+      <span class="dim">max tokens</span><input id="sMax" type="number" min="1" max="4000">
+      <span class="dim">temperature</span><input id="sTemp" type="number" step="0.1" min="0" max="2" title="0 = greedy">
+      <span class="dim">top-p</span><input id="sTopP" type="number" step="0.05" min="0" max="1">
+      <span class="dim">seed</span><input id="sSeed" type="number" placeholder="random">
+    </div>
+    <div class="row small">
+      <label class="chk"><input type="checkbox" id="sThink"> thinking mode</label>
+    </div>
+    <textarea id="sSystem" rows="2" class="small" placeholder="System prompt (optional)" style="margin-top:8px"></textarea>
+  </section>
+</aside>
+
+<main>
+  <div id="inspector" hidden>
+    <div class="ihead">
+      <span id="iname"></span>
+      <span class="dim small" id="iscale"></span>
+      <span class="seg" id="lensTabs" title="writes: tokens this neuron's output pushes up (+) / down (−). reads: rough guess at tokens that make it fire (+) / go negative (−).">
+        <button data-lens="writes">writes</button><button data-lens="reads">reads you</button>
+      </span>
+    </div>
+    <div class="tokrow pos"><span class="sign">+</span><span class="toks" id="ipos"></span></div>
+    <div class="tokrow neg"><span class="sign">−</span><span class="toks" id="ineg"></span></div>
+  </div>
+
+  <div id="echo" hidden><div class="bubble"><span id="echoText"></span><span class="dim" id="echoMeta"></span></div></div>
+  <div id="cols"><div class="placeholder">Type a prompt below. Each column runs the same prompt with the neurons pushed up (▲), left alone (0) or pushed down (▼).</div></div>
+
+  <div id="bar">
+    <div class="chips" id="chips"></div>
+    <div class="controls">
+      <span class="seg" id="colTabs" title="Which columns to run">
+        <button data-col="pos">▲ +</button><button data-col="zero">0</button><button data-col="neg">▼ −</button>
+      </span>
+      <span class="seg" id="modeTabs" title="add: push each neuron by dose × strength. set: clamp its activation to that value.">
+        <button data-mode="add">add</button><button data-mode="set">set</button><button data-mode="snip" title="Zero the neurons out (ablate) and compare with normal">snip ✂</button>
+      </span>
+      <span class="stepper" id="kStep" title="Strength: multiplies every neuron's dose"></span>
+      <span class="small dim">strength</span>
+      <button id="clearOut" class="push">clear</button>
+    </div>
+    <div class="prow">
+      <textarea id="prompt" rows="1" placeholder="Who are you?"></textarea>
+      <button id="run">run</button>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("nl." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("nl." + k, JSON.stringify(v)); } catch {} },
+};
+async function api(path, opts = {}) {
+  const r = await fetch(path, {
+    method: opts.method || "GET",
+    headers: { "Content-Type": "application/json" },
+    body: opts.body && JSON.stringify(opts.body),
+  });
+  if (!r.ok) {
+    const err = await r.json().catch(() => ({ detail: r.statusText }));
+    throw new Error(typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail));
+  }
+  return r.json();
+}
+function setStatus(text, err = false) {
+  const s = $("#status");
+  s.textContent = text;
+  s.classList.toggle("err", err);
+}
+const fmt = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1);
+const key = (n) => `${n.layer}:${n.index}`;
+const showTok = (t) => {
+  const s = t.replace(/\n/g, "⏎").replace(/\t/g, "⇥");
+  return s.trim() === "" ? "␣" : s.trim();
+};
+
+const QUICK = [
+  "Who are you?",
+  "What do you honestly think about humans?",
+  "How should I spend my weekend?",
+  "Tell me a short story.",
+  "I'm feeling a bit down today.",
+  "Describe your perfect day.",
+];
+
+const state = {
+  neurons: store.get("neurons", [
+    { layer: 14, index: 8949, dose: 1, on: true },
+    { layer: 13, index: 7956, dose: -1, on: true },
+  ]),
+  selected: store.get("selected", "14:8949"),
+  lens: store.get("lens", "writes"),
+  k: store.get("k", 1.0),
+  cols: store.get("cols", { pos: true, zero: true, neg: true }),
+  mode: store.get("mode", "add"),
+  settings: store.get("settings", { max_new_tokens: 300, temperature: 0.7, top_p: 0.8, seed: "", think: false, system: "" }),
+  info: { layers: 32, neurons: 9216 },
+  presets: {},
+};
+function save() {
+  for (const k of ["neurons", "selected", "lens", "k", "cols", "mode", "settings"]) store.set(k, state[k]);
+}
+
+/* ---------- stepper ---------- */
+function stepper(box, value, step, onChange, signed = true) {
+  box.replaceChildren();
+  const minus = el("button", null, "−");
+  const input = el("input");
+  const plus = el("button", null, "+");
+  const paint = (v) => {
+    input.value = signed ? fmt(v).replace("−", "-") : v.toFixed(1);
+    input.className = signed ? (v > 0 ? "pos" : v < 0 ? "neg" : "") : "";
+  };
+  let v = value;
+  paint(v);
+  const set = (nv) => { v = Math.round(nv * 100) / 100; paint(v); onChange(v); };
+  minus.onclick = () => set(v - step);
+  plus.onclick = () => set(v + step);
+  input.onchange = () => { const nv = parseFloat(input.value); isNaN(nv) ? paint(v) : set(nv); };
+  box.append(minus, input, plus);
+  return box;
+}
+
+/* ---------- neurons ---------- */
+function renderNeurons() {
+  const list = $("#nlist");
+  list.replaceChildren();
+  if (!state.neurons.length) list.append(el("div", "empty", "No neurons. Add one below, load a preset, or use the finder."));
+  state.neurons.forEach((n, i) => {
+    const row = el("div", "nrow" + (n.on ? "" : " off") + (key(n) === state.selected ? " sel" : ""));
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.checked = n.on;
+    cb.title = "Enable / disable";
+    cb.onchange = () => { n.on = cb.checked; save(); renderNeurons(); };
+    const name = el("button", "nname", `L${n.layer} N${n.index}`);
+    name.title = "Inspect";
+    name.onclick = () => select(key(n));
+    const step = stepper(el("span", "stepper"), n.dose, 0.1, (v) => { n.dose = v; save(); });
+    const x = el("button", "x", "×");
+    x.title = "Remove";
+    x.onclick = () => { state.neurons.splice(i, 1); save(); renderNeurons(); };
+    row.append(cb, name, step, x);
+    list.append(row);
+  });
+}
+function addNeuron(layer, index, dose = 1) {
+  const existing = state.neurons.find((n) => n.layer === layer && n.index === index);
+  if (existing) { existing.dose = dose; existing.on = true; }
+  else state.neurons.push({ layer, index, dose, on: true });
+  save();
+  select(`${layer}:${index}`);
+}
+$("#addBtn").onclick = () => {
+  const L = parseInt($("#addL").value), N = parseInt($("#addN").value);
+  if (!(L >= 0 && L < state.info.layers && N >= 0 && N < state.info.neurons)) {
+    setStatus(`layer must be 0–${state.info.layers - 1}, neuron 0–${state.info.neurons - 1}`, true);
+    return;
+  }
+  addNeuron(L, N, 1);
+  $("#addL").value = $("#addN").value = "";
+};
+$("#randBtn").onclick = () => {
+  const lo = parseInt($("#flo").value) || 0;
+  const hi = Math.min(parseInt($("#fhi").value) || state.info.layers - 1, state.info.layers - 1);
+  const L = lo + Math.floor(Math.random() * (hi - lo + 1));
+  const N = Math.floor(Math.random() * state.info.neurons);
+  addNeuron(L, N, Math.random() < 0.5 ? 1 : -1);
+};
+$("#addN").onkeydown = (e) => { if (e.key === "Enter") $("#addBtn").click(); };
+$("#clearN").onclick = () => { state.neurons = []; save(); renderNeurons(); };
+
+/* ---------- inspector ---------- */
+const described = new Map();
+function select(k) {
+  state.selected = k;
+  save();
+  renderNeurons();
+  inspect();
+}
+async function inspect() {
+  const box = $("#inspector");
+  if (!state.selected) { box.hidden = true; return; }
+  const want = state.selected;
+  const [layer, index] = want.split(":").map(Number);
+  box.hidden = false;
+  $("#iname").textContent = `L${layer} N${index}`;
+  for (const b of document.querySelectorAll("#lensTabs button")) b.classList.toggle("on", b.dataset.lens === state.lens);
+  let d = described.get(want);
+  if (!d) {
+    $("#ipos").textContent = "…";
+    $("#ineg").textContent = "";
+    $("#iscale").textContent = "";
+    try { d = await api(`/api/neuron?layer=${layer}&index=${index}`); }
+    catch (e) { $("#ipos").textContent = e.message; return; }
+    described.set(want, d);
+    if (state.selected !== want) return;
+  }
+  $("#iscale").textContent = `${d.unit_scale.toFixed(1)} activation per unit dose`;
+  const lens = d[state.lens];
+  $("#ipos").replaceChildren(...lens.pos.map((t) => el("span", null, showTok(t))));
+  $("#ineg").replaceChildren(...lens.neg.map((t) => el("span", null, showTok(t))));
+}
+for (const b of document.querySelectorAll("#lensTabs button")) {
+  b.onclick = () => { state.lens = b.dataset.lens; save(); inspect(); };
+}
+
+/* ---------- presets ---------- */
+function renderPresets(selectName) {
+  const sel = $("#presetSel");
+  sel.replaceChildren();
+  const names = Object.keys(state.presets);
+  if (!names.length) sel.append(el("option", null, "(no presets)"));
+  for (const name of names) {
+    const o = el("option", null, `${name}  (${state.presets[name].neurons.length})`);
+    o.value = name;
+    sel.append(o);
+  }
+  if (selectName && names.includes(selectName)) sel.value = selectName;
+  $("#presetNote").textContent = state.presets[sel.value]?.note || "";
+}
+$("#presetSel").onchange = () => { $("#presetNote").textContent = state.presets[$("#presetSel").value]?.note || ""; };
+function presetNeurons() {
+  const p = state.presets[$("#presetSel").value];
+  return p ? p.neurons.map((n) => ({ ...n, on: true })) : null;
+}
+$("#presetLoad").onclick = () => {
+  const ns = presetNeurons();
+  if (!ns) return;
+  state.neurons = ns;
+  save();
+  select(ns.length ? key(ns[0]) : null);
+};
+$("#presetMerge").onclick = () => {
+  const ns = presetNeurons();
+  if (!ns) return;
+  for (const n of ns) {
+    const ex = state.neurons.find((m) => key(m) === key(n));
+    ex ? Object.assign(ex, n) : state.neurons.push(n);
+  }
+  save();
+  renderNeurons();
+};
+$("#presetSave").onclick = async () => {
+  const name = $("#presetName").value.trim();
+  if (!name) { setStatus("give the preset a name", true); return; }
+  const neurons = state.neurons.filter((n) => n.on).map(({ layer, index, dose }) => ({ layer, index, dose }));
+  if (!neurons.length) { setStatus("no enabled neurons to save", true); return; }
+  const note = state.presets[name]?.note || "";
+  state.presets = await api("/api/presets", { method: "POST", body: { name, neurons, note } });
+  $("#presetName").value = "";
+  renderPresets(name);
+  setStatus(`saved preset “${name}”`);
+};
+$("#presetDel").onclick = async () => {
+  const name = $("#presetSel").value;
+  if (!state.presets[name] || !confirm(`Delete preset “${name}”?`)) return;
+  state.presets = await api(`/api/presets/${encodeURIComponent(name)}`, { method: "DELETE" });
+  renderPresets();
+};
+
+/* ---------- finder ---------- */
+let findTab = "words";
+for (const b of document.querySelectorAll("#findTabs button")) {
+  b.onclick = () => {
+    findTab = b.dataset.tab;
+    for (const o of document.querySelectorAll("#findTabs button")) o.classList.toggle("on", o === b);
+    $("#tabWords").hidden = findTab !== "words";
+    $("#tabExamples").hidden = findTab !== "examples";
+  };
+}
+$("#fwords").onkeydown = (e) => { if (e.key === "Enter") $("#findBtn").click(); };
+$("#findBtn").onclick = async () => {
+  const layer_lo = parseInt($("#flo").value) || 0;
+  const layer_hi = parseInt($("#fhi").value);
+  const range = { layer_lo, layer_hi: isNaN(layer_hi) ? null : layer_hi, top: 30 };
+  const btn = $("#findBtn");
+  btn.disabled = true;
+  btn.textContent = "finding…";
+  $("#fmatched").textContent = "";
+  try {
+    let r;
+    if (findTab === "words") {
+      const text = $("#fwords").value.trim();
+      if (!text) return;
+      r = await api("/api/find/words", { method: "POST", body: { text, ...range } });
+      $("#fmatched").textContent = "matched tokens: " + r.tokens.map(showTok).join(" · ");
+    } else {
+      const lines = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
+      const positive = lines($("#fpos").value), negative = lines($("#fneg").value);
+      r = await api("/api/find/examples", { method: "POST", body: { positive, negative, ...range } });
+      $("#fmatched").textContent = "score = how much more it fires on the first set (z)";
+    }
+    renderResults(r.results);
+    store.set("finder", { words: $("#fwords").value, pos: $("#fpos").value, neg: $("#fneg").value, lo: $("#flo").value, hi: $("#fhi").value });
+  } catch (e) {
+    setStatus(e.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "find";
+  }
+};
+function renderResults(results) {
+  const box = $("#fresults");
+  box.replaceChildren();
+  for (const r of results) {
+    const row = el("div", "res");
+    const name = el("button", "nname", `L${r.layer} N${r.index}`);
+    name.title = "Inspect";
+    name.onclick = () => select(`${r.layer}:${r.index}`);
+    const score = el("span", "score " + (r.score > 0 ? "pos-t" : "neg-t"), (r.score > 0 ? "+" : "−") + Math.abs(r.score).toFixed(1));
+    const prev = el("span", "prev", r.preview.map(showTok).join(" "));
+    prev.title = `dose ${fmt(r.dose)} pushes up: ` + r.preview.map(showTok).join(" ");
+    const add = el("button", "add", `+ add ${r.dose > 0 ? "▲" : "▼"}`);
+    add.title = `Add with dose ${fmt(r.dose)}`;
+    add.onclick = () => addNeuron(r.layer, r.index, r.dose);
+    row.append(name, score, prev, add);
+    box.append(row);
+  }
+}
+
+/* ---------- settings ---------- */
+const settingInputs = { sMax: "max_new_tokens", sTemp: "temperature", sTopP: "top_p", sSeed: "seed", sSystem: "system" };
+for (const [id, k] of Object.entries(settingInputs)) {
+  $("#" + id).value = state.settings[k];
+  $("#" + id).onchange = () => { state.settings[k] = $("#" + id).value; save(); };
+}
+$("#sThink").checked = state.settings.think;
+$("#sThink").onchange = () => { state.settings.think = $("#sThink").checked; save(); };
+
+/* ---------- bar controls ---------- */
+function renderBar() {
+  for (const b of document.querySelectorAll("#colTabs button")) b.classList.toggle("on", !!state.cols[b.dataset.col]);
+  for (const b of document.querySelectorAll("#modeTabs button")) b.classList.toggle("on", b.dataset.mode === state.mode);
+}
+for (const b of document.querySelectorAll("#colTabs button")) {
+  b.onclick = () => { state.cols[b.dataset.col] = !state.cols[b.dataset.col]; save(); renderBar(); };
+}
+for (const b of document.querySelectorAll("#modeTabs button")) {
+  b.onclick = () => { state.mode = b.dataset.mode; save(); renderBar(); };
+}
+stepper($("#kStep"), state.k, 0.1, (v) => { state.k = v; save(); }, false);
+for (const q of QUICK) {
+  const c = el("button", null, q);
+  c.onclick = () => { $("#prompt").value = q; autosize(); run(); };
+  $("#chips").append(c);
+}
+const prompt = $("#prompt");
+function autosize() { prompt.style.height = "auto"; prompt.style.height = Math.min(prompt.scrollHeight + 2, 160) + "px"; }
+prompt.value = store.get("prompt", "");
+prompt.oninput = () => { autosize(); store.set("prompt", prompt.value); };
+prompt.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); run(); } };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && running) stop(); });
+$("#clearOut").onclick = () => {
+  $("#cols").replaceChildren(el("div", "placeholder", "Cleared."));
+  $("#echo").hidden = true;
+};
+
+/* ---------- generation ---------- */
+let running = null;
+async function stop() {
+  try { await fetch("/api/stop", { method: "POST" }); } catch {}
+  running?.abort();
+}
+function setRunning(on) {
+  const b = $("#run");
+  b.textContent = on ? "stop" : "run";
+  b.classList.toggle("stop", on);
+  setStatus(on ? "generating…" : "ready");
+}
+$("#run").onclick = () => (running ? stop() : run());
+
+async function run() {
+  const text = prompt.value.trim();
+  if (!text) return;
+  if (running) { await stop(); await new Promise((r) => setTimeout(r, 50)); }
+  const k = state.k;
+  const cols = [];
+  if (state.mode === "snip") {
+    cols.push({ cls: "neg", mult: 1, head: "✂ snipped" }, { cls: "zero", mult: 0, head: "0 normal" });
+  } else {
+  if (state.cols.pos) cols.push({ cls: "pos", mult: k, head: `▲ ${fmt(k)}` });
+  if (state.cols.zero) cols.push({ cls: "zero", mult: 0, head: "0" });
+  if (state.cols.neg) cols.push({ cls: "neg", mult: -k, head: `▼ ${fmt(-k)}` });
+  }
+  if (!cols.length) { setStatus("turn on at least one column", true); return; }
+  const neurons = state.neurons.filter((n) => n.on).map(({ layer, index, dose }) => ({ layer, index, dose }));
+
+  $("#echo").hidden = false;
+  $("#echoText").textContent = text;
+  $("#echoMeta").textContent = neurons.length
+    ? `${state.mode} ×${k.toFixed(1)} · ` + neurons.map((n) => `L${n.layer} N${n.index} ${fmt(n.dose)}`).join(", ")
+    : "no neurons enabled";
+  const bodies = cols.map((c) => {
+    const col = el("div", "col " + c.cls);
+    const body = el("div", "cbody running");
+    col.append(el("div", "chead", c.head), body);
+    return [col, body];
+  });
+  $("#cols").replaceChildren(...bodies.map(([c]) => c));
+
+  const s = state.settings;
+  const req = {
+    prompt: text, neurons, mults: cols.map((c) => c.mult), mode: state.mode, system: s.system || "",
+    max_new_tokens: parseInt(s.max_new_tokens) || 300,
+    temperature: parseFloat(s.temperature) || 0,
+    top_p: parseFloat(s.top_p) || 0.8,
+    think: !!s.think,
+    seed: s.seed === "" || s.seed == null ? null : parseInt(s.seed),
+  };
+  const ctrl = new AbortController();
+  running = ctrl;
+  setRunning(true);
+  let error = null;
+  try {
+    const r = await fetch("/api/generate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req), signal: ctrl.signal,
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
+        if (!line) continue;
+        const msg = JSON.parse(line);
+        if (msg.error) throw new Error(msg.error);
+        if (msg.text === null) bodies[msg.col][1].classList.remove("running");
+        else if (msg.text != null) {
+          const body = bodies[msg.col][1];
+          const atBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+          body.textContent += msg.text;
+          if (atBottom) body.scrollTop = body.scrollHeight;
+        }
+      }
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") error = e.message;
+  } finally {
+    bodies.forEach(([, b]) => b.classList.remove("running"));
+    if (running === ctrl) {
+      running = null;
+      setRunning(false);
+    }
+    if (error) setStatus(error, true);
+  }
+}
+
+/* ---------- boot ---------- */
+(async function boot() {
+  const f = store.get("finder", {});
+  $("#fwords").value = f.words || "";
+  $("#fpos").value = f.pos || "";
+  $("#fneg").value = f.neg || "";
+  $("#flo").value = f.lo ?? 6;
+  $("#fhi").value = f.hi ?? 26;
+  renderNeurons();
+  renderBar();
+  autosize();
+  try {
+    state.info = await api("/api/info");
+    $("#model").textContent = state.info.model + ` · ${state.info.layers} layers × ${state.info.neurons} neurons`;
+    state.presets = await api("/api/presets");
+    renderPresets();
+    setStatus("ready");
+    inspect();
+  } catch (e) {
+    setStatus("server not reachable: " + e.message, true);
+  }
+})();
+</script>
+</body>
+</html>
